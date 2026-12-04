@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple, Optional, overload
 import itertools
+import threading
 import re
 import string
 import warnings
@@ -708,6 +709,23 @@ def bool_short_circuits(value: Any, short_circuit_value: bool) -> bool:
     if type(payload) is bool:
         return payload == short_circuit_value
     return False
+
+
+_boolop_lhs = threading.local()
+
+
+def boolop_hold_lhs(value: Any, short_circuit_value: bool) -> bool:
+    """Keep the and/or lhs *value* for ``boolop_take_lhs`` and tell whether it
+    short-circuits: it is a Python bool equal to *short_circuit_value*.  The
+    rewrite calls ``boolop_take_lhs`` right after, before any other operand
+    is evaluated."""
+    _boolop_lhs.__dict__.setdefault("stack", []).append(value)
+    return type(value) is bool and value == short_circuit_value
+
+
+def boolop_take_lhs() -> Any:
+    """The value the matching ``boolop_hold_lhs`` kept."""
+    return _boolop_lhs.stack.pop()
 
 
 def bool_cast(value: Any) -> bool:
